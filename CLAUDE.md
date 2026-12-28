@@ -2,6 +2,11 @@
 
 USB 현미경 뷰어를 만드는 프로젝트. 현미경 영상을 실시간으로 보고, 카메라 조절 항목을 UI에서 바꾸고, 스냅샷을 저장한다.
 
+## 저장소
+
+- GitHub: https://github.com/sidsid84-kor/micro_viewer (공개, 브랜치 `main`)
+- `.venv/`, `captures/`, `logs/`, 안드로이드 빌드 결과물과 `android/local.properties`는 올리지 않는다.
+
 ## 환경
 
 - Windows 11, Python 3.10, 가상환경은 `.venv`

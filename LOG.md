@@ -154,3 +154,9 @@
 - 발열 원인 비교 테스트
 - 영상처리 기능 (내용 미정)
 - 안드로이드: 실기기 확인과 이후 단계 (11번 항목 참고)
+
+### 14. GitHub에 올림
+
+- 사용자가 만든 저장소 https://github.com/sidsid84-kor/micro_viewer (공개)에 첫 커밋을 올렸다. 브랜치 `main`, 파일 25개.
+- 루트에 `.gitignore`를 만들어 `.venv/`, `__pycache__/`, `captures/`, `logs/`를 제외했다. 발열 로그 CSV는 테스트가 진행 중이라 올리지 않았다.
+
