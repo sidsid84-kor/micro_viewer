@@ -5,7 +5,7 @@ USB 현미경 뷰어를 만드는 프로젝트. 현미경 영상을 실시간으
 ## 저장소
 
 - GitHub: https://github.com/sidsid84-kor/micro_viewer (공개, 브랜치 `main`)
-- `.venv/`, `captures/`, `logs/`, 안드로이드 빌드 결과물과 `android/local.properties`는 올리지 않는다.
+- `.venv/`, `captures/`, `logs/`, `LOG.md`, 안드로이드 빌드 결과물과 `android/local.properties`는 올리지 않는다. 저장소에는 최종 형태만 올리고, 작업 기록은 로컬 `LOG.md`와 커밋 이력으로 남긴다.
 
 ## 환경
 
