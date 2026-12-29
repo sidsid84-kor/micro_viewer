@@ -44,4 +44,14 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     // UVC camera access through the USB host API (libuvc based).
     implementation 'com.herohan:UVCAndroid:1.0.7'
+
+    testImplementation 'junit:junit:4.13.2'
+}
+
+// Detector tests print what they find, and can take extra images:
+//   gradlew testDebugUnitTest -Pimages=path1;path2
+tasks.withType(Test).configureEach {
+    testLogging.showStandardStreams = true
+    systemProperty 'images', project.findProperty('images') ?: ''
+    outputs.upToDateWhen { false }
 }

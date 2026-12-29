@@ -7,7 +7,9 @@ import com.herohan.uvcapp.CameraException
 import com.herohan.uvcapp.CameraHelper
 import com.herohan.uvcapp.ICameraHelper
 import com.serenegiant.usb.Size
+import com.serenegiant.usb.UVCCamera
 import com.serenegiant.usb.UVCControl
+import java.nio.ByteBuffer
 
 /** One adjustable device control (brightness, exposure, ...). */
 class CameraControl(
@@ -40,7 +42,8 @@ class CameraControl(
  * USB microscope access: device connection, the frame stream and device controls.
  *
  * Frames are decoded by the UVC library and drawn straight onto the output
- * surface. This class has no UI dependency; it reports through [Listener].
+ * surface. Image processing can also get them through [frameListener].
+ * This class has no UI dependency; it reports through [Listener].
  */
 class Camera(
     private val listener: Listener,
@@ -55,9 +58,44 @@ class Camera(
         fun onStreamStopped()
     }
 
+    /** Receives frames for image processing. Called on a camera thread. */
+    fun interface FrameListener {
+        /**
+         * @param frame YUY2 data, two bytes per pixel: the luma is every even byte.
+         *   Only valid during the call, so copy what is needed.
+         */
+        fun onFrame(frame: ByteBuffer, width: Int, height: Int)
+    }
+
     private var helper: ICameraHelper? = null
     private var output: Surface? = null
     private var attachedOutput: Surface? = null
+
+    /**
+     * Set to receive every frame, or null to stop. While null the frames are
+     * only drawn on the output surface, which costs less CPU.
+     */
+    var frameListener: FrameListener? = null
+        set(value) {
+            field = value
+            attachFrameListener()
+        }
+
+    private fun attachFrameListener() {
+        val helper = helper ?: return
+        if (!helper.isCameraOpened) return
+        val listener = frameListener
+        if (listener == null) {
+            helper.setFrameCallback(null, FRAME_FORMAT)
+            return
+        }
+        val size = helper.previewSize ?: return
+        val width = size.width
+        val height = size.height
+        helper.setFrameCallback(
+            { frame -> listener.onFrame(frame, width, height) }, FRAME_FORMAT,
+        )
+    }
 
     /** Controls the device reports as adjustable. Filled while the stream is running. */
     var controls: List<CameraControl> = emptyList()
@@ -180,6 +218,7 @@ class Camera(
                 Log.i(TAG, "using: $it")
                 helper.previewSize = it
             }
+            attachFrameListener()
             helper.startPreview()
             attachOutput()
             controls = helper.uvcControl?.let { readControls(it) }.orEmpty()
@@ -218,5 +257,9 @@ class Camera(
 
         // Size.type is the UVC frame descriptor subtype: 7 = MJPEG, 5 = uncompressed (YUY2).
         private const val FRAME_TYPE_MJPEG = 7
+
+        // YUY2 is what the library decodes MJPEG into, so asking for it avoids a
+        // second conversion of every frame. NV21 cost about half a core more.
+        private const val FRAME_FORMAT = UVCCamera.PIXEL_FORMAT_YUV
     }
 }

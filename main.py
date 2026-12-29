@@ -18,6 +18,9 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 
 from camera import CameraError, list_camera_controls, open_capture
+from processing import BushingTracker, draw_bushings
+
+_tracker = BushingTracker()
 from ui import MainWindow
 
 CAPTURE_DIR = Path(__file__).resolve().parent / "captures"
@@ -29,7 +32,7 @@ def process_frame(frame: np.ndarray) -> np.ndarray:
     Receives a BGR frame. May return a BGR or a single-channel (grayscale)
     image. Runs in the capture thread, so it does not block the UI.
     """
-    return frame
+    return draw_bushings(frame, _tracker.detect(frame))
 
 
 def to_qimage(frame: np.ndarray) -> QImage:
@@ -49,6 +52,9 @@ class CaptureWorker(QThread):
     def __init__(self, index: int, width: int, height: int, fps: int, parent=None):
         super().__init__(parent)
         self._settings = (index, width, height, fps)
+        # False shows the camera image as it is. Set from the UI thread; a plain
+        # bool is safe to read here without a lock.
+        self.processing = True
 
     def run(self) -> None:
         try:
@@ -68,7 +74,9 @@ class CaptureWorker(QThread):
                         return
                     continue
                 failed_reads = 0
-                self.frame_ready.emit(to_qimage(process_frame(frame)))
+                if self.processing:
+                    frame = process_frame(frame)
+                self.frame_ready.emit(to_qimage(frame))
         finally:
             cap.release()
 
@@ -80,6 +88,7 @@ class Viewer(QObject):
         super().__init__()
         self._settings = (index, width, height, fps)
         self._worker = None
+        self._processing = True
 
         try:
             controls, controls_error = list_camera_controls(index), ""
@@ -88,6 +97,13 @@ class Viewer(QObject):
 
         self.window = MainWindow(controls, CAPTURE_DIR, controls_error)
         self.window.camera_toggled.connect(self._on_camera_toggled)
+        self.window.processing_toggled.connect(self._on_processing_toggled)
+
+    def _on_processing_toggled(self, on: bool) -> None:
+        # Kept here too, so the choice survives switching the camera off and on.
+        self._processing = on
+        if self._worker is not None:
+            self._worker.processing = on
 
     def start(self) -> None:
         self.window.show()
@@ -96,6 +112,7 @@ class Viewer(QObject):
     def _on_camera_toggled(self, on: bool) -> None:
         if on:
             self._worker = CaptureWorker(*self._settings, self)
+            self._worker.processing = self._processing
             self._worker.frame_ready.connect(self.window.show_frame)
             self._worker.failed.connect(self._on_failed)
             self._worker.start()

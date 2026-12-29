@@ -2,7 +2,9 @@ package com.microlens.viewer
 
 import android.content.Context
 import android.graphics.Color
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.View
@@ -12,7 +14,8 @@ import com.serenegiant.widget.AspectRatioSurfaceView
 
 /**
  * Views for the phone screen: the video surface, a status line and the
- * camera control panel. Tapping the screen opens or closes the panel.
+ * camera control panel. Tapping the screen opens or closes the panel;
+ * tapping it twice quickly switches the detection on or off.
  *
  * It only displays. The stream is owned by MainActivity, which is told
  * through [Listener] when the video surface appears or goes away.
@@ -28,13 +31,20 @@ class ViewerUi(context: Context, private val listener: Listener) {
 
         /** The control panel was opened or closed. */
         fun onPanelVisible(visible: Boolean)
+
+        /** The user chose the processed view (true) or the raw view (false). */
+        fun onProcessingChanged(enabled: Boolean)
     }
 
     private val video = AspectRatioSurfaceView(context)
+    private val markers = OverlayView(context)
     private val status = TextView(context)
-    private val panel = ControlPanel(context, onClose = { setPanelVisible(false) }) {
-        restartPanelTimeout()
-    }
+    private val panel = ControlPanel(
+        context,
+        onClose = { setPanelVisible(false) },
+        onInteraction = { restartPanelTimeout() },
+        onProcessingChanged = { listener.onProcessingChanged(it) },
+    )
     private var darkMode = false
     private var streaming = false
     private val hideStatus = Runnable { status.visibility = View.GONE }
@@ -43,6 +53,7 @@ class ViewerUi(context: Context, private val listener: Listener) {
     val root: FrameLayout = FrameLayout(context).apply {
         setBackgroundColor(Color.BLACK)
         addView(video, fill(Gravity.CENTER))
+        addView(markers, fill(Gravity.CENTER))
         addView(
             status,
             FrameLayout.LayoutParams(
@@ -51,12 +62,32 @@ class ViewerUi(context: Context, private val listener: Listener) {
                 Gravity.CENTER,
             ),
         )
-        setOnClickListener { onTap() }
     }
+
+    private val gestures = GestureDetector(
+        context,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                onTap()
+                return true
+            }
+
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                onDoubleTap()
+                return true
+            }
+        },
+    )
 
     init {
         status.setTextColor(Color.WHITE)
         status.textSize = 18f
+        root.setOnTouchListener { view, event ->
+            if (event.action == MotionEvent.ACTION_UP) view.performClick()
+            gestures.onTouchEvent(event)
+        }
         panel.view.visibility = View.GONE
         // The panel takes the right half, so the video stays visible next to it.
         root.addView(
@@ -77,8 +108,12 @@ class ViewerUi(context: Context, private val listener: Listener) {
         })
     }
 
+    /** Draw the detected bushings over the video. An empty list clears them. */
+    fun showBushings(bushings: List<Bushing>) = markers.setBushings(bushings)
+
     fun showStatus(message: String) {
         streaming = false
+        markers.setBushings(emptyList())
         status.text = message
         setPanelVisible(false)
         refresh()
@@ -87,6 +122,7 @@ class ViewerUi(context: Context, private val listener: Listener) {
     fun showVideo(width: Int, height: Int, controls: List<CameraControl>) {
         streaming = true
         video.setAspectRatio(width, height)
+        markers.setVideoSize(width, height)
         panel.setControls(controls)
         status.text = hint()
         refresh()
@@ -98,6 +134,7 @@ class ViewerUi(context: Context, private val listener: Listener) {
         darkMode = on
         // Removing the view destroys its surface, so nothing is rendered for the phone screen.
         video.visibility = if (on) View.GONE else View.VISIBLE
+        markers.visibility = video.visibility
         if (streaming) status.text = hint()
         refresh()
         flashStatus()
@@ -105,12 +142,19 @@ class ViewerUi(context: Context, private val listener: Listener) {
     }
 
     private fun hint() =
-        if (darkMode) "Showing on the external display\nTap for camera controls"
-        else "Tap for camera controls"
+        (if (darkMode) "Showing on the external display\n" else "") +
+            "Tap for camera controls\nDouble tap to switch the detection on or off"
 
     private fun onTap() {
         if (!streaming) return
         setPanelVisible(panel.view.visibility != View.VISIBLE)
+    }
+
+    private fun onDoubleTap() {
+        if (!streaming) return
+        val on = panel.toggleProcessing()
+        status.text = if (on) "Detection ON" else "Detection OFF"
+        flashStatus()
     }
 
     private fun setPanelVisible(visible: Boolean) {

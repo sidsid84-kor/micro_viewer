@@ -19,6 +19,9 @@ import androidx.core.view.WindowInsetsControllerCompat
  * the phone screen otherwise. Only one of them is drawn at a time. While the
  * external display is used, the phone screen is black at minimum brightness
  * to keep the phone cool.
+ *
+ * There are two views, chosen in the control panel: raw (the video only) and
+ * processed (detected bushings drawn over the video).
  */
 class MainActivity :
     AppCompatActivity(), Camera.Listener, ExternalScreen.Listener, ViewerUi.Listener {
@@ -26,6 +29,10 @@ class MainActivity :
     private lateinit var ui: ViewerUi
     private lateinit var externalScreen: ExternalScreen
     private val camera = Camera(this)
+    private val processor = FrameProcessor { showBushings(it) }
+
+    /** Processed view: bushings are detected and drawn over the video. */
+    private var processing = true
 
     private var phoneSurface: Surface? = null
     private var externalSurface: Surface? = null
@@ -38,6 +45,24 @@ class MainActivity :
         setContentView(ui.root)
         externalScreen = ExternalScreen(this, this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyProcessing()
+    }
+
+    override fun onDestroy() {
+        processor.release()
+        super.onDestroy()
+    }
+
+    /** Feed frames to the detector in the processed view; in the raw view only show the video. */
+    private fun applyProcessing() {
+        processor.setEnabled(processing)
+        camera.frameListener = if (processing) processor else null
+        if (!processing) showBushings(emptyList())
+    }
+
+    private fun showBushings(bushings: List<Bushing>) {
+        ui.showBushings(bushings)
+        externalScreen.showBushings(bushings)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -121,6 +146,11 @@ class MainActivity :
         updatePhoneScreen()
     }
 
+    override fun onProcessingChanged(enabled: Boolean) {
+        processing = enabled
+        applyProcessing()
+    }
+
     override fun onExternalSurface(surface: Surface?) {
         externalSurface = surface
         routeOutput()
@@ -135,7 +165,10 @@ class MainActivity :
         externalScreen.setVideoSize(width, height)
     }
 
-    override fun onStreamStopped() = runOnUiThread { ui.showStatus("Camera stopped") }
+    override fun onStreamStopped() = runOnUiThread {
+        ui.showStatus("Camera stopped")
+        externalScreen.showBushings(emptyList())
+    }
 
     private companion object {
         const val REQUEST_CAMERA = 1

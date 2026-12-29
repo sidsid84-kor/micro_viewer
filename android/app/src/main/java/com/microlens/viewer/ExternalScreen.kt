@@ -56,6 +56,11 @@ class ExternalScreen(private val activity: Activity, private val listener: Liste
         presentation?.setVideoSize(width, height)
     }
 
+    /** Draw the detected bushings over the video. An empty list clears them. */
+    fun showBushings(bushings: List<Bushing>) {
+        presentation?.markers?.setBushings(bushings)
+    }
+
     private fun update() {
         val display = displayManager
             .getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
@@ -98,19 +103,19 @@ class ExternalScreen(private val activity: Activity, private val listener: Liste
         Presentation(context, display) {
 
         private val video = AspectRatioSurfaceView(context)
+        val markers = OverlayView(context)
 
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
+            fun fill() = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER,
+            )
             val root = FrameLayout(context).apply {
                 setBackgroundColor(Color.BLACK)
-                addView(
-                    video,
-                    FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        Gravity.CENTER,
-                    ),
-                )
+                addView(video, fill())
+                addView(markers, fill())
             }
             setContentView(root)
             video.holder.addCallback(object : SurfaceHolder.Callback {
@@ -124,7 +129,10 @@ class ExternalScreen(private val activity: Activity, private val listener: Liste
             })
         }
 
-        fun setVideoSize(width: Int, height: Int) = video.setAspectRatio(width, height)
+        fun setVideoSize(width: Int, height: Int) {
+            video.setAspectRatio(width, height)
+            markers.setVideoSize(width, height)
+        }
     }
 
     private companion object {

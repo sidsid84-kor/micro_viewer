@@ -22,9 +22,16 @@ class ControlPanel(
     private val onClose: () -> Unit,
     /** Called on every touch of a control, so the owner can keep the panel open. */
     private val onInteraction: () -> Unit,
+    /** Called when the user switches between the processed and the raw view. */
+    private val onProcessingChanged: (Boolean) -> Unit,
 ) {
     private val rows = ArrayList<Row>()
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private var processing = true
+    private val viewButton: Button = button("") {
+        onInteraction()
+        toggleProcessing()
+    }
 
     val view: View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -40,6 +47,8 @@ class ControlPanel(
             addView(button("Reset all") { resetAll() })
             addView(button("Close") { onClose() })
         })
+        showViewMode()
+        addView(viewButton)
         addView(
             ScrollView(context).apply { addView(list) },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f),
@@ -54,6 +63,19 @@ class ControlPanel(
             return
         }
         controls.forEach { rows += Row(it) }
+    }
+
+    /** Switch between the processed and the raw view. Returns true for processed. */
+    fun toggleProcessing(): Boolean {
+        processing = !processing
+        showViewMode()
+        onProcessingChanged(processing)
+        return processing
+    }
+
+    /** Processed: detection results are drawn over the video. Raw: the video only. */
+    private fun showViewMode() {
+        viewButton.text = if (processing) "View: Processed" else "View: Raw"
     }
 
     private fun resetAll() {

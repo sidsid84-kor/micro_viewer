@@ -113,6 +113,8 @@ class ControlRow:
 class MainWindow(QMainWindow):
     # Emitted when the user switches the camera on or off.
     camera_toggled = Signal(bool)
+    # Emitted when the user switches between the processed view (True) and the raw view.
+    processing_toggled = Signal(bool)
 
     def __init__(self, controls, capture_dir: Path, controls_error: str = ""):
         super().__init__()
@@ -130,6 +132,12 @@ class MainWindow(QMainWindow):
         self.power_button.setCheckable(True)
         self.power_button.toggled.connect(self._on_power_toggled)
 
+        self.view_button = QPushButton("View: Processed")
+        self.view_button.setCheckable(True)
+        self.view_button.setChecked(True)
+        self.view_button.setToolTip("Processed: detection results drawn on the video. Raw: the video only.")
+        self.view_button.toggled.connect(self._on_view_toggled)
+
         self.rows = []
         controls_box = QGroupBox("Camera controls")
         grid = QGridLayout(controls_box)
@@ -145,6 +153,7 @@ class MainWindow(QMainWindow):
 
         side = QVBoxLayout()
         side.addWidget(self.power_button)
+        side.addWidget(self.view_button)
         side.addWidget(controls_box)
         side.addWidget(reset_button)
         side.addWidget(snapshot_button)
@@ -167,6 +176,10 @@ class MainWindow(QMainWindow):
         self.video_label.setPixmap(QPixmap())
         self.video_label.setText("Opening camera..." if on else "Camera off")
         self.camera_toggled.emit(on)
+
+    def _on_view_toggled(self, processed: bool) -> None:
+        self.view_button.setText("View: Processed" if processed else "View: Raw")
+        self.processing_toggled.emit(processed)
 
     def show_frame(self, image: QImage) -> None:
         self._last_image = image
